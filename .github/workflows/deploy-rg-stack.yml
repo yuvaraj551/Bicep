@@ -1,0 +1,51 @@
+name: Deploy RG + KV + LAW
+
+on:
+  workflow_dispatch:
+    inputs:
+      location:
+        description: Azure region
+        required: true
+      environment:
+        description: Environment
+        required: true
+      deploymentId:
+        description: Deployment ID
+        required: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+
+    steps:
+    - name: Checkout
+      uses: actions/checkout@v4
+
+    - name: Install jq
+      run: sudo apt-get install jq -y
+
+    - name: Generate Resource Names
+      run: |
+        chmod +x scripts/meaningful.sh
+
+        export AZURE_RM_TENANTID=${{ secrets.TENANT_ID }}
+        export var_mnfClientSecret=${{ secrets.MNF_SECRET }}
+
+        export var_deploymentId=${{ github.event.inputs.deploymentId }}
+        export var_location=${{ github.event.inputs.location }}
+        export var_environment=${{ github.event.inputs.environment }}
+
+        ./scripts/meaningful.sh
+
+    - name: Azure Login
+      uses: azure/login@v1
+      with:
+        creds: ${{ secrets.AZURE_CREDENTIALS }}
+
+    - name: Create Resource Group
+      run: |
+        az group create         --name $RG_NAME         --location ${{ github.event.inputs.location }}
+
+    - name: Deploy KV + LAW
+      run: |
+        az deployment group create         --resource-group $RG_NAME         --template-file bicep/main/rg-stack.bicep         --parameters         location=${{ github.event.inputs.location }}         kvName=$KV_NAME         lawName=$LAW_NAME
